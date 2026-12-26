@@ -120,6 +120,20 @@ def periodo(inicio, fim):
     return f"{primeiro} a {b.day} {MESES[b.month - 1]}"
 
 
+def comparadores(codigo, inicio, fim, classe):
+    """Ligações para comparar o mesmo voo noutros sites"""
+    jetcost = [("Jetcost", "https://www.jetcost.pt/")]  # abre só a página inicial
+    if not (codigo and inicio and fim):
+        return jetcost
+    executiva = classe == 3
+    sky = (f"https://www.skyscanner.pt/transport/flights/{ORIGEM.lower()}/{codigo.lower()}/"
+           f"{inicio[2:].replace('-', '')}/{fim[2:].replace('-', '')}/?adultsv2={ADULTOS}"
+           f"&cabinclass={'business' if executiva else 'economy'}")
+    momondo = (f"https://www.momondo.pt/flight-search/{ORIGEM}-{codigo}/{inicio}/{fim}/"
+               f"{'business/' if executiva else ''}{ADULTOS}adults")
+    return [("Skyscanner", sky), ("Momondo", momondo)] + jetcost
+
+
 def gerar_pagina(ofertas, hoje):
     e = lambda v: html.escape(str(v))
 
@@ -129,12 +143,14 @@ def gerar_pagina(ofertas, hoje):
             nota = (f'<p class="{"m" if v > 0 else ""}">{abs(v)}% {"acima" if v > 0 else "abaixo"} '
                     f'do habitual ({o["habitual"]} €)</p>')
         else:
-            nota = f'<p>{e(o["motivo"])}</p>' if o["motivo"] else ""
+            nota = ""
         detalhes = " · ".join(e(x) for x in (o["tipo"], o["datas"], o["companhia"], o["escalas"]) if x)
         total = o["preco"] if PRECO_E_TOTAL else o["preco"] * ADULTOS
         cada = f"{total / ADULTOS:.2f}".removesuffix(".00").replace(".", ",")
-        return (f'<a class="c" href="{e(o["link"])}"><div class="t"><b>{bandeira(o["pais"])} {e(o["destino"])}</b>'
-                f'<span>{total} €<em>{cada} € por pessoa</em></span></div><small>{detalhes}</small>{nota}<i>Ver e comprar →</i></a>')
+        sites = "".join(f'<a href="{e(u)}">{n}</a>' for n, u in o.get("sites", []))
+        return (f'<div class="c"><div class="t"><b>{bandeira(o["pais"])} {e(o["destino"])}</b>'
+                f'<span>{total} €<em>{cada} € por pessoa</em></span></div><small>{detalhes}</small>{nota}<a class="g" href="{e(o["link"])}">Ver no Google Flights →</a>'
+                f'<div class="cmp">Comparar em {sites}</div></div>')
 
     ordenar = lambda lista: sorted(lista, key=lambda o: o["preco"])
     achados = ordenar(o for o in ofertas if o["motivo"])
@@ -158,7 +174,9 @@ h1{{font-size:27px;margin:0 0 18px}}h2{{display:flex;align-items:center;gap:10px
 .c{{display:block;background:#1e293b;border:1px solid #334155;border-radius:14px;padding:14px 12px;margin:10px 0;color:inherit;text-decoration:none}}
 .t{{display:flex;justify-content:space-between;gap:8px;font-size:17px;margin-bottom:6px}}span{{color:#4ade80;font-weight:700;white-space:nowrap;text-align:right}}em{{display:block;font-style:normal;font-weight:400;font-size:12px;color:#94a3b8;margin-top:2px}}
 small{{color:#94a3b8;font-size:14px;line-height:1.5}}p{{color:#fbbf24;margin:8px 0 0}}p.m{{color:#f87171}}
-i{{display:block;text-align:right;font-style:normal;font-size:13px;color:#38bdf8;margin-top:6px}}
+.g{{display:block;text-align:right;text-decoration:none;font-size:13px;color:#38bdf8;margin-top:6px}}
+.cmp{{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px;padding-top:10px;border-top:1px solid #334155;font-size:12px;color:#94a3b8}}
+.cmp a{{flex:1;text-align:center;text-decoration:none;color:#e2e8f0;border:1px solid #38bdf8;border-radius:8px;padding:8px 4px}}
 summary{{background:#1e293b;border:1px solid #334155;border-radius:14px;padding:14px 12px;margin:10px 0;font-weight:700}}</style>
 <h1>Lisboa → Qualquer Lado</h1><div class="h">{RELOGIO}<div>Atualizado a {dia}, ida e volta, {preco}, confirma o preço antes de pagar</div></div>
 <div class="e">{etiquetas}</div>
@@ -203,7 +221,9 @@ def main():
             escalas = d.get("number_of_stops")
             link = d.get("link") or "https://www.google.com/travel/flights?" + urllib.parse.urlencode(
                 {"q": f'Flights from {ORIGEM} to {d["name"]} {datas.replace(" a ", " through ")}'})
-            o = {"continente": continente, "pais": d.get("country", ""), "destino": f'{d["name"]}, {d.get("country", "")}', "preco": preco, "tipo": tipo,
+            o = {"sites": comparadores((d.get("destination_airport") or {}).get("code"),
+                                      d.get("start_date"), d.get("end_date"), classe),
+                 "continente": continente, "pais": d.get("country", ""), "destino": f'{d["name"]}, {d.get("country", "")}', "preco": preco, "tipo": tipo,
                  "datas": datas_pt, "habitual": habitual, "variacao": variacao, "companhia": d.get("airline", ""), "link": link, "motivo": motivo,
                  "escalas": "direto" if escalas == 0 else f"{escalas} escala(s)" if escalas else ""}
             ofertas.append(o)
@@ -211,7 +231,7 @@ def main():
             ultimo = hist["avisados"].get(chave)
             if motivo and (not ultimo or preco <= ultimo[0] * 0.9
                            or (date.today() - date.fromisoformat(ultimo[1])).days >= 14):
-                alertas.append((chave, preco, f'{o["destino"]}: {preco} € ({tipo}, {datas_pt}), {motivo}'))
+                alertas.append((chave, preco, f'{o["destino"]}: {preco} € ({tipo}, {datas_pt})'))
     if not ofertas:
         sys.exit("Sem resultados, confirma a chave SERPAPI_KEY e as pesquisas disponíveis")
     gerar_pagina(ofertas, hoje)
