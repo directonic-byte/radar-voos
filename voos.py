@@ -139,11 +139,15 @@ def gerar_pagina(ofertas, hoje):
 
     def cartao(o):
         v = o["variacao"]
-        if v:
-            nota = (f'<p class="{"m" if v > 0 else ""}">{abs(v)}% {"acima" if v > 0 else "abaixo"} '
-                    f'do habitual ({o["habitual"]} €)</p>')
-        else:
+        if v is None:
             nota = ""
+        else:
+            cor, texto = (("#f87171", "Caro") if v > 10 else ("#4ade80", "Muito barato") if v <= -30
+                          else ("#4ade80", "Barato") if v < -10 else ("#e2e8f0", "Preço normal"))
+            sinal = "+" if v > 0 else "−" if v < 0 else ""
+            habitual = o["habitual"] * (1 if PRECO_E_TOTAL else ADULTOS)
+            nota = (f'<div class="n"><b style="color:{cor}">{texto} {sinal}{abs(v)}%</b>'
+                    f' · habitual {habitual} €</div>')
         detalhes = " · ".join(e(x) for x in (o["tipo"], o["datas"], o["companhia"], o["escalas"]) if x)
         total = o["preco"] if PRECO_E_TOTAL else o["preco"] * ADULTOS
         cada = f"{total / ADULTOS:.2f}".removesuffix(".00").replace(".", ",")
@@ -173,7 +177,7 @@ h1{{font-size:27px;margin:0 0 18px}}h2{{display:flex;align-items:center;gap:10px
 .e{{display:flex;gap:8px;overflow-x:auto;margin-top:16px}}u{{text-decoration:none;white-space:nowrap;font-size:13px;border:1px solid #334155;background:#1e293b;border-radius:20px;padding:8px 12px}}
 .c{{display:block;background:#1e293b;border:1px solid #334155;border-radius:14px;padding:14px 12px;margin:10px 0;color:inherit;text-decoration:none}}
 .t{{display:flex;justify-content:space-between;gap:8px;font-size:17px;margin-bottom:6px}}span{{color:#4ade80;font-weight:700;white-space:nowrap;text-align:right}}em{{display:block;font-style:normal;font-weight:400;font-size:12px;color:#94a3b8;margin-top:2px}}
-small{{color:#94a3b8;font-size:14px;line-height:1.5}}p{{color:#fbbf24;margin:8px 0 0}}p.m{{color:#f87171}}
+small{{color:#94a3b8;font-size:14px;line-height:1.5}}.n{{margin-top:8px;font-size:13px;color:#94a3b8}}.n b{{font-weight:600}}
 .g{{display:block;text-align:right;text-decoration:none;font-size:13px;color:#38bdf8;margin-top:6px}}
 .cmp{{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px;padding-top:10px;border-top:1px solid #334155;font-size:12px;color:#94a3b8}}
 .cmp a{{flex:1;text-align:center;text-decoration:none;color:#e2e8f0;border:1px solid #38bdf8;border-radius:8px;padding:8px 4px}}
@@ -214,6 +218,8 @@ def main():
             motivo = avaliar(preco, classe, km(d.get("gps_coordinates")), anteriores)
             habitual = round(statistics.median(anteriores)) if len(anteriores) >= MIN_DIAS else None
             variacao = round((preco / habitual - 1) * 100) if habitual else None
+            if variacao is not None and variacao > 10:
+                motivo = None  # caro face ao habitual: não conta como achado nem avisa
             serie[hoje] = preco
             hist["precos"][chave] = dict(sorted(serie.items())[-120:])
             datas = " a ".join(x for x in (d.get("start_date"), d.get("end_date")) if x)
