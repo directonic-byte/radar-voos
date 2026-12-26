@@ -149,8 +149,6 @@ def gerar_pagina(ofertas, hoje):
     PAGINA.parent.mkdir(exist_ok=True)
     PAGINA.write_text(f"""<!doctype html><html lang="pt-PT"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Radar de voos</title>
-<link rel="apple-touch-icon" href="https://raw.githubusercontent.com/directonic-byte/radar-voos/main/icone.png">
-<meta name="apple-mobile-web-app-title" content="Voos">
 <style>body{{font:16px -apple-system,Inter,sans-serif;margin:0;padding:24px 14px;background:#0f172a;color:#e2e8f0}}
 h1{{font-size:27px;margin:0 0 18px}}h2{{display:flex;align-items:center;gap:10px;font-size:23px;margin:24px 0 14px}}
 .h{{display:flex;gap:10px;color:#94a3b8;line-height:1.5}}.h svg{{flex:none;margin-top:3px}}
